@@ -37,7 +37,7 @@ class ClockInverter extends BlackBox with HasBlackBoxResource {
         val clockOut = Output(Clock())
     })
 
-    addResource("/testchipip/vsrc/ClockUtil.v")
+    addResource("/testchipip/vsrc/ClockInverter.v")
 }
 
 object ClockInverter {

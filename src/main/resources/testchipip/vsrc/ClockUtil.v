@@ -24,17 +24,6 @@ module ClockSignalNor2 (
 
 endmodule
 
-module ClockInverter (
-    input clockIn,
-    output clockOut
-);
-
-    // REPLACE ME WITH A CLOCK CELL IF DESIRED
-
-    assign clockOut = !clockIn;
-
-endmodule
-
 module ClockMux2 (
     input clocksIn_0,
     input clocksIn_1,
