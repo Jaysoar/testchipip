@@ -48,6 +48,30 @@ object ClockInverter {
     }
 }
 
+class DDROutputCell(width: Int) extends BlackBox(Map("WIDTH" -> IntParam(width))) with HasBlackBoxResource {
+    val io = IO(new Bundle {
+        val clock = Input(Clock())
+        val reset = Input(Bool())
+        val en = Input(Bool())
+        val d_rise = Input(UInt(width.W))
+        val d_fall = Input(UInt(width.W))
+        val q = Output(UInt(width.W))
+    })
+
+    addResource("/testchipip/vsrc/DDROutputCell.v")
+}
+
+class DDRInputCell(width: Int) extends BlackBox(Map("WIDTH" -> IntParam(width))) with HasBlackBoxResource {
+    val io = IO(new Bundle {
+        val clock = Input(Clock())
+        val d = Input(UInt(width.W))
+        val q_rise = Output(UInt(width.W))
+        val q_fall = Output(UInt(width.W))
+    })
+
+    addResource("/testchipip/vsrc/DDRInputCell.v")
+}
+
 class ClockSignalNor2 extends BlackBox with HasBlackBoxResource {
     val io = IO(new Bundle {
         val clockIn = Input(Clock())

@@ -38,27 +38,37 @@ class DecoupledSerialPhy(channels: Int, phyParams: SerialPhyParams) extends RawM
     val inner_ser = Flipped(Vec(channels, new DecoupledFlitIO(phyParams.flitWidth)))
   })
 
+  // Width of the phits on the link side; wider than the pins with DDR
+  val logicalPhitWidth = if (phyParams.ddr) 2 * phyParams.phitWidth else phyParams.phitWidth
 
   val out_phits = (0 until channels).map { i =>
-    val out_async = Module(new AsyncQueue(new Phit(phyParams.phitWidth)))
+    val out_async = Module(new AsyncQueue(new Phit(logicalPhitWidth)))
     out_async.io.enq_clock := io.inner_clock
     out_async.io.enq_reset := io.inner_reset.asBool
     out_async.io.deq_clock := io.outer_clock
     out_async.io.deq_reset := io.outer_reset.asBool
     out_async.io.enq <> withClockAndReset(io.inner_clock, io.inner_reset) {
-      FlitToPhit(Queue(io.inner_ser(i).out, phyParams.flitBufferSz), phyParams.phitWidth)
+      FlitToPhit(Queue(io.inner_ser(i).out, phyParams.flitBufferSz), logicalPhitWidth)
     }
     out_async.io.deq
   }
 
   val out_arb = withClockAndReset(io.outer_clock, io.outer_reset) {
-    Module(new PhitArbiter(phyParams.phitWidth, phyParams.flitWidth, channels))
+    Module(new PhitArbiter(logicalPhitWidth, phyParams.flitWidth, channels))
   }
   out_arb.io.in <> out_phits
-  io.outer_ser.out <> out_arb.io.out
+  if (phyParams.ddr) {
+    val ddr_tx = withClockAndReset(io.outer_clock, io.outer_reset) {
+      Module(new DDRPhitTx(phyParams.phitWidth))
+    }
+    ddr_tx.io.in <> out_arb.io.out
+    io.outer_ser.out <> ddr_tx.io.out
+  } else {
+    io.outer_ser.out <> out_arb.io.out
+  }
 
   val in_phits = (0 until channels).map { i =>
-    val in_async = Module(new AsyncQueue(new Phit(phyParams.phitWidth)))
+    val in_async = Module(new AsyncQueue(new Phit(logicalPhitWidth)))
     in_async.io.enq_clock := io.outer_clock
     in_async.io.enq_reset := io.outer_reset.asBool
     in_async.io.deq_clock := io.inner_clock
@@ -69,10 +79,18 @@ class DecoupledSerialPhy(channels: Int, phyParams: SerialPhyParams) extends RawM
     in_async.io.enq
   }
   val in_demux = withClockAndReset(io.outer_clock, io.outer_reset) {
-    Module(new PhitDemux(phyParams.phitWidth, phyParams.flitWidth, channels))
+    Module(new PhitDemux(logicalPhitWidth, phyParams.flitWidth, channels))
   }
 
-  in_demux.io.in <> io.outer_ser.in
+  if (phyParams.ddr) {
+    val ddr_rx = withClockAndReset(io.outer_clock, io.outer_reset) {
+      Module(new DDRPhitRx(phyParams.phitWidth))
+    }
+    ddr_rx.io.in <> io.outer_ser.in
+    in_demux.io.in <> ddr_rx.io.out
+  } else {
+    in_demux.io.in <> io.outer_ser.in
+  }
   in_demux.io.out <> in_phits
 
   // Prevent accepting data from external world when in reset
@@ -95,13 +113,15 @@ class CreditedSerialPhy(channels: Int, phyParams: SerialPhyParams) extends RawMo
     val inner_ser = Flipped(Vec(channels, new DecoupledFlitIO(phyParams.flitWidth)))
   })
 
+  val logicalPhitWidth = if (phyParams.ddr) 2 * phyParams.phitWidth else phyParams.phitWidth
+
   val (out_data_phits, out_credit_phits) = (0 until channels).map { i =>
-    val out_data_async = Module(new AsyncQueue(new Phit(phyParams.phitWidth)))
+    val out_data_async = Module(new AsyncQueue(new Phit(logicalPhitWidth)))
     out_data_async.io.enq_clock := io.inner_clock
     out_data_async.io.enq_reset := io.inner_reset.asBool
     out_data_async.io.deq_clock := io.outgoing_clock
     out_data_async.io.deq_reset := io.outgoing_reset.asBool
-    val out_credit_async = Module(new AsyncQueue(new Phit(phyParams.phitWidth)))
+    val out_credit_async = Module(new AsyncQueue(new Phit(logicalPhitWidth)))
     out_credit_async.io.enq_clock := io.incoming_clock
     out_credit_async.io.enq_reset := io.incoming_reset.asBool
     out_credit_async.io.deq_clock := io.inner_clock
@@ -110,30 +130,30 @@ class CreditedSerialPhy(channels: Int, phyParams: SerialPhyParams) extends RawMo
     withClockAndReset(io.inner_clock, io.inner_reset) {
       val out_to_credited = Module(new DecoupledFlitToCreditedFlit(phyParams.flitWidth, phyParams.flitBufferSz))
       out_to_credited.io.in <> io.inner_ser(i).out
-      out_data_async.io.enq <> FlitToPhit(out_to_credited.io.out, phyParams.phitWidth)
+      out_data_async.io.enq <> FlitToPhit(out_to_credited.io.out, logicalPhitWidth)
       out_to_credited.io.credit <> PhitToFlit(out_credit_async.io.deq, phyParams.flitWidth)
     }
     (out_data_async.io.deq, out_credit_async.io.enq)
   }.unzip
 
   val (in_data_phits, in_credit_phits) = (0 until channels).map { i =>
-    val in_data_async = Module(new AsyncQueue(new Phit(phyParams.phitWidth)))
+    val in_data_async = Module(new AsyncQueue(new Phit(logicalPhitWidth)))
     in_data_async.io.enq_clock := io.incoming_clock
     in_data_async.io.enq_reset := io.incoming_reset.asBool
     in_data_async.io.deq_clock := io.inner_clock
     in_data_async.io.deq_reset := io.inner_reset.asBool
-    val in_credit_async = Module(new AsyncQueue(new Phit(phyParams.phitWidth)))
+    val in_credit_async = Module(new AsyncQueue(new Phit(logicalPhitWidth)))
     in_credit_async.io.enq_clock := io.incoming_clock
     in_credit_async.io.enq_reset := io.incoming_reset.asBool
     in_credit_async.io.deq_clock := io.outgoing_clock
     in_credit_async.io.deq_reset := io.outgoing_reset.asBool
 
-    val in_data_phit = Wire(Decoupled(new Phit(phyParams.phitWidth)))
+    val in_data_phit = Wire(Decoupled(new Phit(logicalPhitWidth)))
     withClockAndReset(io.incoming_clock, io.incoming_reset) {
       val credited_to_in = Module(new CreditedFlitToDecoupledFlit(phyParams.flitWidth, phyParams.flitBufferSz))
       credited_to_in.io.in <> PhitToFlit(in_data_phit, phyParams.flitWidth)
-      in_data_async.io.enq <> FlitToPhit(credited_to_in.io.out, phyParams.phitWidth)
-      in_credit_async.io.enq <> FlitToPhit(credited_to_in.io.credit, phyParams.phitWidth)
+      in_data_async.io.enq <> FlitToPhit(credited_to_in.io.out, logicalPhitWidth)
+      in_credit_async.io.enq <> FlitToPhit(credited_to_in.io.credit, logicalPhitWidth)
     }
     withClockAndReset(io.inner_clock, io.inner_reset) {
       io.inner_ser(i).in <> PhitToFlit(in_data_async.io.deq, phyParams.flitWidth)
@@ -143,18 +163,37 @@ class CreditedSerialPhy(channels: Int, phyParams: SerialPhyParams) extends RawMo
   }.unzip
 
   val out_arb = withClockAndReset(io.outgoing_clock, io.outgoing_reset) {
-    Module(new PhitArbiter(phyParams.phitWidth, phyParams.flitWidth, channels * 2))
+    Module(new PhitArbiter(logicalPhitWidth, phyParams.flitWidth, channels * 2))
   }
   out_arb.io.in <> (out_data_phits ++ in_credit_phits)
-  out_arb.io.out.ready := true.B
-  io.outer_ser.out.valid := out_arb.io.out.valid
-  io.outer_ser.out.bits := out_arb.io.out.bits
+  if (phyParams.ddr) {
+    val ddr_tx = withClockAndReset(io.outgoing_clock, io.outgoing_reset) {
+      Module(new DDRPhitTx(phyParams.phitWidth))
+    }
+    ddr_tx.io.in <> out_arb.io.out
+    ddr_tx.io.out.ready := true.B
+    io.outer_ser.out.valid := ddr_tx.io.out.valid
+    io.outer_ser.out.bits := ddr_tx.io.out.bits
+  } else {
+    out_arb.io.out.ready := true.B
+    io.outer_ser.out.valid := out_arb.io.out.valid
+    io.outer_ser.out.bits := out_arb.io.out.bits
+  }
 
   val in_demux = withClockAndReset(io.incoming_clock, io.incoming_reset) {
-    Module(new PhitDemux(phyParams.phitWidth, phyParams.flitWidth, channels * 2))
+    Module(new PhitDemux(logicalPhitWidth, phyParams.flitWidth, channels * 2))
   }
-  in_demux.io.in.valid := io.outer_ser.in.valid
-  in_demux.io.in.bits := io.outer_ser.in.bits
+  if (phyParams.ddr) {
+    val ddr_rx = withClockAndReset(io.incoming_clock, io.incoming_reset) {
+      Module(new DDRPhitRx(phyParams.phitWidth))
+    }
+    ddr_rx.io.in.valid := io.outer_ser.in.valid
+    ddr_rx.io.in.bits := io.outer_ser.in.bits
+    in_demux.io.in <> ddr_rx.io.out
+  } else {
+    in_demux.io.in.valid := io.outer_ser.in.valid
+    in_demux.io.in.bits := io.outer_ser.in.bits
+  }
   withClockAndReset(io.incoming_clock, io.incoming_reset) { when (io.outer_ser.in.valid) { assert(in_demux.io.in.ready) } }
 
   in_data_phits.zip(in_demux.io.out.take(channels)).map(t => t._1 <> t._2)

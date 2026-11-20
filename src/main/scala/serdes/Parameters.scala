@@ -10,6 +10,7 @@ trait SerialPhyParams {
   val phitWidth: Int
   val flitWidth: Int
   val flitBufferSz: Int
+  val ddr: Boolean
   def genIO: Bundle
 }
 
@@ -17,14 +18,16 @@ case class DecoupledInternalSyncSerialPhyParams(
   phitWidth: Int = 4,
   flitWidth: Int = 16,
   freqMHz: Int = 100,
-  flitBufferSz: Int = 8) extends SerialPhyParams {
+  flitBufferSz: Int = 8,
+  ddr: Boolean = false) extends SerialPhyParams {
   def genIO = new DecoupledInternalSyncPhitIO(phitWidth)
 }
 
 case class DecoupledExternalSyncSerialPhyParams(
   phitWidth: Int = 4,
   flitWidth: Int = 16,
-  flitBufferSz: Int = 8) extends SerialPhyParams {
+  flitBufferSz: Int = 8,
+  ddr: Boolean = false) extends SerialPhyParams {
   def genIO = new DecoupledExternalSyncPhitIO(phitWidth)
 }
 
@@ -32,7 +35,8 @@ case class CreditedSourceSyncSerialPhyParams(
   phitWidth: Int = 4,
   flitWidth: Int = 16,
   freqMHz: Int = 100,
-  flitBufferSz: Int = 16) extends SerialPhyParams {
+  flitBufferSz: Int = 16,
+  ddr: Boolean = false) extends SerialPhyParams {
   def genIO = new CreditedSourceSyncPhitIO(phitWidth)
 }
 

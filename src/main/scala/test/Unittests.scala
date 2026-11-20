@@ -684,10 +684,13 @@ object TestChipUnitTests {
       Module(new SerdesTestWrapper),
       Module(new BidirectionalSerdesTestWrapper(DecoupledInternalSyncSerialPhyParams(), 5000)),
       Module(new BidirectionalSerdesTestWrapper(CreditedSourceSyncSerialPhyParams(), 10000)),
+      Module(new BidirectionalSerdesTestWrapper(DecoupledExternalSyncSerialPhyParams(ddr = true), 5000)),
+      Module(new BidirectionalSerdesTestWrapper(CreditedSourceSyncSerialPhyParams(ddr = true), 10000)),
       Module(new SwitchTestWrapper),
       Module(new StreamWidthAdapterTest),
       Module(new NetworkXbarTest),
       Module(new TLRingNetworkTestWrapper),
-      Module(new TLCTCTestWrapper(CreditedSourceSyncSerialPhyParams(flitWidth = 32, phitWidth = 4), 20000))
+      Module(new TLCTCTestWrapper(CreditedSourceSyncSerialPhyParams(flitWidth = 32, phitWidth = 4), 20000)),
+      Module(new TLCTCTestWrapper(CreditedSourceSyncSerialPhyParams(flitWidth = 32, phitWidth = 4, ddr = true), 20000))
     )
 }
