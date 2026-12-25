@@ -71,6 +71,7 @@ class DDRInputCell(width: Int) extends BlackBox(Map("WIDTH" -> IntParam(width)))
 
     addResource("/testchipip/vsrc/DDRInputCell.v")
 }
+// TODO: Change this for better configurability in the future
 
 class ClockSignalNor2 extends BlackBox with HasBlackBoxResource {
     val io = IO(new Bundle {
